@@ -1,0 +1,137 @@
+<!DOCTYPE html><html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stock Chutes Bois</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    body { font-family: Arial; padding: 10px; background:#f5f5f5 }
+    input, select, button { margin:5px; padding:8px }
+    .card { background:white; padding:10px; margin:10px 0; border-radius:8px }
+    .actions button { margin-right:5px }
+  </style>
+</head>
+<body><h2>➕ Ajouter / Modifier une chute</h2><input id="type" placeholder="Type (MDF, chêne...)">
+<input id="longueur" type="number" placeholder="Longueur">
+<input id="largeur" type="number" placeholder="Largeur">
+<input id="epaisseur" type="number" placeholder="Epaisseur">
+<select id="fil">
+  <option value="non">Pas de fil</option>
+  <option value="oui">Avec fil</option>
+</select>
+<input id="commentaire" placeholder="Commentaire">
+<button onclick="ajouterOuModifier()">Valider</button><h2>🔍 Recherche multi-pièces</h2>
+<textarea id="multi" placeholder="Ex: MDF,325,400,19\nMDF,300,200,19"></textarea>
+<button onclick="rechercheMulti()">Optimiser</button><h2>📦 Stock</h2>
+<div id="stock"></div><h2>📊 Résultats</h2>
+<div id="resultats"></div><script>
+let stock = JSON.parse(localStorage.getItem('stock')) || [];
+let editId = null;
+
+function sauvegarder() {
+  localStorage.setItem('stock', JSON.stringify(stock));
+}
+
+function afficherStock() {
+  const div = document.getElementById('stock');
+  div.innerHTML = '';
+  stock.forEach(chute => {
+    div.innerHTML += `<div class="card">
+      ID: ${chute.id} | ${chute.type} | ${chute.longueur}x${chute.largeur}
+      <div class="actions">
+        <button onclick="modifierChute(${chute.id})">✏️</button>
+        <button onclick="supprimerChute(${chute.id})">🗑️</button>
+      </div>
+    </div>`;
+  });
+}
+
+function ajouterOuModifier() {
+  const data = {
+    type: type.value,
+    longueur: +longueur.value,
+    largeur: +largeur.value,
+    epaisseur: +epaisseur.value,
+    fil: fil.value,
+    commentaire: commentaire.value
+  };
+
+  if (editId) {
+    stock = stock.map(c => c.id === editId ? {...c, ...data} : c);
+  } else {
+    const id = Date.now();
+    stock.push({ id, ...data });
+  }
+
+  sauvegarder();
+  afficherStock();
+  editId = null;
+}
+
+function modifierChute(id) {
+  const c = stock.find(c => c.id === id);
+  type.value = c.type;
+  longueur.value = c.longueur;
+  largeur.value = c.largeur;
+  epaisseur.value = c.epaisseur;
+  fil.value = c.fil;
+  commentaire.value = c.commentaire;
+  editId = id;
+}
+
+function supprimerChute(id) {
+  if (confirm('Supprimer ?')) {
+    stock = stock.filter(c => c.id !== id);
+    sauvegarder();
+    afficherStock();
+  }
+}
+
+function peutRentrer(chute, piece) {
+  if (chute.type !== piece.type || chute.epaisseur != piece.epaisseur) return false;
+
+  if (chute.fil === 'oui') {
+    return chute.longueur >= piece.l && chute.largeur >= piece.L;
+  } else {
+    return (
+      (chute.longueur >= piece.l && chute.largeur >= piece.L) ||
+      (chute.longueur >= piece.L && chute.largeur >= piece.l)
+    );
+  }
+}
+
+function rechercheMulti() {
+  const lignes = multi.value.trim().split('\n');
+  const pieces = lignes.map(l => {
+    const [type,l,L,e] = l.split(',');
+    return { type, l:+l, L:+L, epaisseur:+e };
+  });
+
+  let resultats = [];
+
+  stock.forEach(chute => {
+    let reste = { ...chute };
+    let ok = true;
+
+    pieces.forEach(p => {
+      if (!peutRentrer(reste, p)) ok = false;
+      else {
+        reste.longueur -= p.l;
+      }
+    });
+
+    if (ok) resultats.push(chute);
+  });
+
+  const div = resultats.map(r => `<div class="card">ID ${r.id} OK multi</div>`).join('');
+  document.getElementById('resultats').innerHTML = div;
+}
+
+// PWA
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+
+afficherStock();
+</script></body>
+</html>
